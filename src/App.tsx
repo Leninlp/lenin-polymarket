@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Gauge, BarChart3, Bot, LineChart, Briefcase, Settings as Cog, LogOut, Wifi, WifiOff } from 'lucide-react';
+import { Gauge, BarChart3, Bot, LineChart, Briefcase, Settings as Cog, LogOut, Wifi, WifiOff, MessageCircle } from 'lucide-react';
 import { useStore } from './store';
 import { api } from './api';
 import { Spinner } from './ui';
@@ -10,9 +10,10 @@ import Analysis from './pages/Analysis';
 import BotPage from './pages/BotPage';
 import PortfolioPage from './pages/PortfolioPage';
 import SettingsPage from './pages/SettingsPage';
+import AssistantPage from './pages/AssistantPage';
 import GameModal from './components/GameModal';
 
-export type Page = 'dashboard' | 'markets' | 'analysis' | 'bot' | 'portfolio' | 'settings';
+export type Page = 'dashboard' | 'markets' | 'analysis' | 'bot' | 'portfolio' | 'assistant' | 'settings';
 
 const NAV: { id: Page; label: string; icon: typeof Gauge }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: Gauge },
@@ -20,6 +21,7 @@ const NAV: { id: Page; label: string; icon: typeof Gauge }[] = [
   { id: 'bot', label: 'Bot Automatizado', icon: Bot },
   { id: 'analysis', label: 'Análisis y Predicciones', icon: LineChart },
   { id: 'portfolio', label: 'Mi Portafolio', icon: Briefcase },
+  { id: 'assistant', label: 'Asistente', icon: MessageCircle },
   { id: 'settings', label: 'Ajustes', icon: Cog },
 ];
 
@@ -66,6 +68,7 @@ export default function App() {
         {page === 'analysis' && <Analysis nav={nav} />}
         {page === 'bot' && <BotPage nav={nav} />}
         {page === 'portfolio' && <PortfolioPage nav={nav} />}
+        {page === 'assistant' && <AssistantPage nav={nav} />}
         {page === 'settings' && <SettingsPage />}
       </main>
       {gameId && <GameModal id={gameId} onClose={() => setGameId(null)} />}

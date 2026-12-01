@@ -42,17 +42,19 @@ export class Bot {
 
   get s() { return this.core.settings.bot; }
   get mode() { return this.s.mode; }
+  // Presupuesto según el modo: la simulación y el dinero real tienen montos separados.
+  budgetFor(mode = this.mode) { return mode === 'sim' ? this.s.budgetSim : this.s.budgetReal; }
   ledgerName(mode = this.mode) { return `bot-${mode}.json`; }
 
   ledger(mode = this.mode) {
-    const def = mode === 'sim' ? { cash: this.s.budget, startBudget: this.s.budget, positions: [], closed: [] } : { positions: [], closed: [] };
+    const def = mode === 'sim' ? { cash: this.s.budgetSim, startBudget: this.s.budgetSim, positions: [], closed: [] } : { positions: [], closed: [] };
     return this.core.store.load(this.ledgerName(mode), def);
   }
   saveLedger(l, mode = this.mode) { this.core.store.save(this.ledgerName(mode), l); this.core.push('portfolio', this.core.portfolioSummary()); }
 
   resetSim() {
-    this.core.store.save(this.ledgerName('sim'), { cash: this.s.budget, startBudget: this.s.budget, positions: [], closed: [] });
-    this.activity('info', `Simulación reiniciada con $${this.s.budget}`);
+    this.core.store.save(this.ledgerName('sim'), { cash: this.s.budgetSim, startBudget: this.s.budgetSim, positions: [], closed: [] });
+    this.activity('info', `Simulación reiniciada con $${this.s.budgetSim}`);
     this.core.push('portfolio', this.core.portfolioSummary());
   }
 
@@ -132,7 +134,7 @@ export class Bot {
     if (l.positions.length >= this.s.maxOpenPositions) return;
 
     const exposure = l.positions.reduce((a, p) => a + p.cost, 0);
-    let budgetLeft = this.s.budget - exposure;
+    let budgetLeft = this.budgetFor() - exposure;
     if (this.mode === 'sim') budgetLeft = Math.min(budgetLeft, l.cash);
     else {
       const bal = this.core.balance ?? 0;
@@ -145,11 +147,8 @@ export class Bot {
     for (const o of opps) {
       if (l.positions.length >= this.s.maxOpenPositions || budgetLeft < 1) break;
       const eventExp = l.positions.filter(p => p.gameId === o.gameId).reduce((a, p) => a + p.cost, 0);
-      const bankroll = this.s.budget;
-      let usd = Math.min(this.s.maxPerTrade, bankroll * o.kelly * this.s.kellyFraction, budgetLeft, this.s.maxPerEvent - eventExp, o.depthUsd * 0.5);
-      usd = Math.floor(usd * 100) / 100;
-      const minUsd = Math.max(1, (this.core.marketOf(o.tokenId)?.market.minSize || 5) * o.ask * 1.02);
-      if (usd < minUsd) continue;
+      const usd = this.sizeOrder(o, budgetLeft, eventExp);
+      if (!usd) continue;
       const res = await this.buy(o, usd, 'bot');
       if (res?.ok) {
         budgetLeft -= res.cost;
@@ -157,6 +156,20 @@ export class Bot {
         l.positions.push(res.position);
       }
     }
+  }
+
+  // Tamaño de la orden: Kelly fraccional con topes. Si Kelly da menos que el mínimo de Polymarket
+  // (5 acciones) y la opción está activa, compra el mínimo, siempre que quepa en todos los topes.
+  sizeOrder(o, budgetLeft, eventExp) {
+    const info = this.core.marketOf(o.tokenId);
+    const minShares = info?.market.minSize || 5;
+    const minUsd = Math.max(1, Math.ceil(minShares * (o.ask + (o.fee ?? 0)) * 1.03 * 100) / 100);
+    const cap = Math.min(this.s.maxPerTrade, budgetLeft, this.s.maxPerEvent - eventExp, o.depthUsd * 0.5);
+    let usd = Math.min(cap, this.budgetFor() * o.kelly * this.s.kellyFraction);
+    usd = Math.floor(usd * 100) / 100;
+    if (usd >= minUsd) return usd;
+    if (this.s.minOrderFallback && cap >= minUsd) return minUsd;
+    return 0;
   }
 
   setPaused(reason) {

@@ -13,6 +13,8 @@ import { priceGame } from './engine/pricing.js';
 import { evaluateOutcome, outcomeLabel } from './engine/opportunities.js';
 import { Bot } from './engine/bot.js';
 import { takerFeePerShare } from './models/prob.js';
+import { Assistant } from './assistant.js';
+import { PRESETS, ASSISTANT_MODELS } from './help.js';
 
 const mask = s => (s ? `${s.slice(0, 6)}…${s.slice(-4)}` : '');
 
@@ -27,6 +29,7 @@ export class Core {
     this.trader = new Trader(this.log);
     this.odds = new OddsApi(this.log);
     this.bot = new Bot(this);
+    this.assistant = new Assistant(this.log);
     this.settings = null;
     this.games = new Map();
     this.marketIndex = new Map();
@@ -61,6 +64,7 @@ export class Core {
     this.bot.stop();
     this.trader.disconnect();
     this.odds.setKey('');
+    this.assistant.setKey('');
     this.store.logout();
     this.games.clear(); this.marketIndex.clear();
     this.feed.setTokens([]);
@@ -72,6 +76,7 @@ export class Core {
     this.settings = this.store.loadSettings();
     const vault = this.store.loadVault();
     this.odds.setKey(vault.oddsApiKey || '');
+    this.assistant.setKey(vault.anthropicKey || '');
     const active = vault.accounts.find(a => a.id === this.settings.activeAccountId) || vault.accounts[0];
     if (active) {
       try { await this.trader.connect(active); this.settings.activeAccountId = active.id; }
@@ -103,7 +108,61 @@ export class Core {
   // ======================= Ajustes =======================
   getSettings() {
     const vault = this.store.loadVault();
-    return { ...this.settings, oddsApiKeySet: !!vault.oddsApiKey, oddsApiKeyMasked: mask(vault.oddsApiKey) };
+    return {
+      ...this.settings, oddsApiKeySet: !!vault.oddsApiKey, oddsApiKeyMasked: mask(vault.oddsApiKey),
+      anthropicKeySet: !!vault.anthropicKey, anthropicKeyMasked: mask(vault.anthropicKey), assistantModels: ASSISTANT_MODELS,
+    };
+  }
+
+  // Perfiles rápidos: calcula los valores para el presupuesto del modo activo y los aplica.
+  presets() {
+    const B = this.bot.budgetFor();
+    return Object.entries(PRESETS).map(([id, p]) => ({ id, label: p.label, text: p.text, values: p.build(B) }));
+  }
+  applyPreset({ id }) {
+    const p = PRESETS[id];
+    if (!p) throw new Error('Perfil desconocido.');
+    return this.updateSettings({ bot: { ...p.build(this.bot.budgetFor()), preset: id } });
+  }
+
+  // ======================= Asistente con IA =======================
+  async setAnthropicKey({ key }) {
+    const v = this.store.loadVault();
+    v.anthropicKey = String(key || '').trim();
+    this.assistant.setKey(v.anthropicKey);
+    if (v.anthropicKey) {
+      try { await this.assistant.test(this.settings.assistant.model); }
+      catch (e) { this.assistant.setKey(''); throw new Error('No se pudo validar la clave: ' + e.message); }
+    }
+    this.store.saveVault(v);
+    this.settings.assistant.enabled = !!v.anthropicKey;
+    this.saveSettings();
+    return this.getSettings();
+  }
+
+  assistantContext() {
+    const b = this.settings.bot;
+    const pf = this.portfolioSummary();
+    const st = this.bot.status();
+    const opps = this.opportunities();
+    const ps = this.predictionStats();
+    const brief = o => ({ partido: o.gameTitle, resultado: o.label, mercado: o.marketLabel, modelo: o.fair != null ? +(o.fair * 100).toFixed(1) : null, compraCents: o.ask != null ? +(o.ask * 100).toFixed(1) : null, ventajaNetaPP: o.edgeNet != null ? +(o.edgeNet * 100).toFixed(1) : null, confianza: o.confidence, señal: o.action, razones: o.reasons });
+    return {
+      fecha: new Date().toISOString(),
+      ajustesBot: { ...b, presupuestoActivo: this.bot.budgetFor() },
+      estadoBot: st,
+      cuentaConectada: !!this.trader.identity, puedeOperarReal: this.trader.canTrade, saldoRealUSD: this.balance,
+      theOddsApi: this.odds.enabled, ligasActivas: Object.keys(this.settings.sports).filter(k => this.settings.sports[k]),
+      simulacion: pf ? { efectivo: pf.sim.cash, capital: pf.sim.equity, resultado: pf.sim.pnl, posiciones: pf.sim.positions.map(p => ({ resultado: p.label, partido: p.gameTitle, costo: +p.cost.toFixed(2), pnl: p.pnl != null ? +p.pnl.toFixed(2) : null })), ultimasCerradas: pf.sim.closed.slice(0, 8).map(p => ({ resultado: p.label, pnl: +(p.pnl ?? 0).toFixed(2), motivo: p.reason })) } : null,
+      real: pf ? { posicionesBot: pf.real.botPositions.length, ultimasCerradas: pf.real.closed.slice(0, 8).map(p => ({ resultado: p.label, pnl: +(p.pnl ?? 0).toFixed(2), motivo: p.reason })) } : null,
+      oportunidades: { comprar: opps.filter(o => o.action === 'comprar').length, vigilar: opps.filter(o => o.action === 'vigilar').length, mejores: opps.slice(0, 8).map(brief) },
+      rendimientoModelo: { registradas: ps.total, resueltas: ps.resolved, brierModelo: ps.brierModel, brierMercado: ps.brierMarket },
+    };
+  }
+
+  async askAssistant({ history }) {
+    if (!Array.isArray(history)) throw new Error('Conversación inválida.');
+    return this.assistant.chat({ history, context: this.assistantContext(), model: this.settings.assistant.model });
   }
 
   updateSettings(patch = {}) {
@@ -113,14 +172,20 @@ export class Core {
     if (patch.marketTypes) Object.assign(next.marketTypes, patch.marketTypes);
     if (patch.hoursAhead != null) next.hoursAhead = clamp(Number(patch.hoursAhead), 6, 168);
     if (patch.oddsApiRefreshMin != null) next.oddsApiRefreshMin = clamp(Number(patch.oddsApiRefreshMin), 10, 1440);
+    if (patch.assistant) {
+      if (patch.assistant.model && ASSISTANT_MODELS.some(m => m.id === patch.assistant.model)) next.assistant.model = patch.assistant.model;
+      if (patch.assistant.enabled != null) next.assistant.enabled = !!patch.assistant.enabled && this.assistant.ready;
+    }
     if (patch.bot) {
       const b = { ...next.bot, ...patch.bot };
       const num = (k, lo, hi) => { b[k] = clamp(Number(b[k]), lo, hi); };
-      num('budget', 1, 1e7); num('maxPerTrade', 1, 1e6); num('minEdge', 0, 0.5); num('kellyFraction', 0.01, 1);
+      num('budgetSim', 1, 1e7); num('budgetReal', 1, 1e7); num('maxPerTrade', 1, 1e6); num('minEdge', 0, 0.5); num('kellyFraction', 0.01, 1);
       num('takeProfit', 0.01, 5); num('stopLoss', 0.01, 1); num('maxOpenPositions', 1, 200); num('maxPerEvent', 1, 1e6);
       num('dailyLossLimit', 1, 1e6); num('minPrice', 0.01, 0.99); num('maxPrice', 0.01, 0.99); num('minLiquidityUsd', 0, 1e7);
       num('maxSpread', 0.001, 0.5); num('slippage', 0, 0.1); num('scanIntervalSec', 3, 600); num('minMinutesBeforeStart', 0, 1440);
       if (!['sim', 'real'].includes(b.mode)) b.mode = 'sim';
+      // Si el usuario cambia una regla a mano, el perfil pasa a "personalizado".
+      if (!('preset' in patch.bot) && Object.keys(patch.bot).some(k => !['enabled', 'mode'].includes(k) && patch.bot[k] !== this.settings.bot[k])) b.preset = 'personalizado';
       if (b.mode === 'real' && prevMode !== 'real') {
         if (patch.confirmReal !== 'ACEPTO') throw new Error('Para activar el modo real escribe ACEPTO en la confirmación.');
         if (!this.trader.canTrade) throw new Error('Conecta una cuenta con clave privada antes de activar el modo real.');

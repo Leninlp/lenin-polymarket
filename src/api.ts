@@ -22,13 +22,14 @@ export type Opp = {
 };
 export type Catalog = { games: Game[]; updatedAt: number; sources: Record<string, { ok: boolean; error?: string; ts: number; games?: number }>; odds: { enabled: boolean; remaining: number | null; used: number | null; error: string | null }; feed: string };
 export type BotSettings = {
-  enabled: boolean; mode: 'sim' | 'real'; budget: number; maxPerTrade: number; minEdge: number; minConfidence: 'baja' | 'media' | 'alta'; kellyFraction: number;
+  enabled: boolean; mode: 'sim' | 'real'; budgetSim: number; budgetReal: number; minOrderFallback: boolean; preset: string; maxPerTrade: number; minEdge: number; minConfidence: 'baja' | 'media' | 'alta'; kellyFraction: number;
   takeProfit: number; stopLoss: number; exitAtFairValue: boolean; exitBeforeStart: boolean; minMinutesBeforeStart: number; maxOpenPositions: number; maxPerEvent: number;
   dailyLossLimit: number; minPrice: number; maxPrice: number; minLiquidityUsd: number; maxSpread: number; slippage: number; scanIntervalSec: number;
 };
 export type Settings = {
   sports: Record<string, boolean>; marketTypes: Record<string, boolean>; hoursAhead: number; oddsApiRefreshMin: number; bot: BotSettings; activeAccountId?: string | null;
   oddsApiKeySet: boolean; oddsApiKeyMasked: string;
+  assistant: { enabled: boolean; model: string }; anthropicKeySet: boolean; anthropicKeyMasked: string; assistantModels: { id: string; label: string }[];
 };
 export type Account = { id: string; name: string; wallet: string; hasKey: boolean; active: boolean; connected: boolean; createdAt: string };
 export type BotStatus = { enabled: boolean; mode: 'sim' | 'real'; running: boolean; pausedReason: string | null; lastTick: number; open: number; closedCount: number; realized: number; todayPnl: number; roi: number; winRate: number | null };
@@ -86,3 +87,7 @@ export async function api<T = any>(method: string, args?: unknown): Promise<T> {
 }
 
 export const onPush = (h: (ch: string, d: any) => void) => bridge.on(h);
+
+export type Preset = { id: string; label: string; text: string; values: Partial<BotSettings> };
+export type Proposal = { changes: Partial<BotSettings>; reason: string };
+export type ChatMsg = { role: 'user' | 'assistant'; text: string; proposals?: Proposal[]; error?: boolean };

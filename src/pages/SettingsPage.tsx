@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, Plus, Trash2, Wallet, ExternalLink, ShieldCheck, Eye, EyeOff } from 'lucide-react';
+import { CheckCircle2, KeyRound, Plus, Trash2, Wallet, ExternalLink, ShieldCheck, Eye, EyeOff, Bot } from 'lucide-react';
 import { api, type Account, type Settings } from '../api';
 import { useStore } from '../store';
 import { Badge, Button, Card, NumField, Spinner, Title, Toggle, timeAgo, usd } from '../ui';
@@ -12,6 +12,7 @@ export default function SettingsPage() {
       <Title>Ajustes</Title>
       <Accounts />
       <OddsKey />
+      <AssistantSettings />
       <Sports />
       <SourcesStatus />
       <Security />
@@ -109,6 +110,39 @@ function OddsKey() {
   );
 }
 
+function AssistantSettings() {
+  const { settings, setSettings, toast } = useStore();
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!settings) return null;
+  const saveKey = async (k: string) => {
+    setBusy(true);
+    try { setSettings(await api<Settings>('settings.setAnthropicKey', { key: k })); setKey(''); toast('ok', k ? 'Asistente activado' : 'Clave del asistente eliminada'); }
+    catch (e: any) { toast('error', e.message); } finally { setBusy(false); }
+  };
+  const update = async (patch: Record<string, unknown>) => { try { setSettings(await api('settings.update', { assistant: patch })); } catch (e: any) { toast('error', e.message); } };
+  return (
+    <Card className="p-5">
+      <div className="mb-2 flex items-center gap-2 font-display text-xl"><Bot size={20} /> Asistente con IA <Badge color={settings.anthropicKeySet ? 'green' : 'gray'}>{settings.anthropicKeySet ? `Activo (${settings.anthropicKeyMasked})` : 'Desactivado'}</Badge></div>
+      <p className="mb-3 text-sm text-white/60">Un chat dentro de la app que explica cada ajuste, revisa tu simulación y sugiere configuraciones (que tú decides aplicar). Funciona con Claude de Anthropic y tu propia clave de API, que se paga por uso.</p>
+      <div className="flex gap-2">
+        <input className="input font-mono text-sm" type="password" placeholder="Pega aquí tu clave de Anthropic (sk-ant-…)" value={key} onChange={e => setKey(e.target.value.trim())} />
+        <Button onClick={() => saveKey(key)} disabled={!key || busy}>{busy ? <Spinner /> : 'Probar y guardar'}</Button>
+        {settings.anthropicKeySet && <Button variant="ghost" onClick={() => saveKey('')}>Quitar</Button>}
+      </div>
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <label className="block"><div className="mb-1 text-xs text-white/60">Modelo</div>
+          <select className="input" value={settings.assistant.model} onChange={e => update({ model: e.target.value })}>
+            {settings.assistantModels.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+          <div className="mt-1 text-[11px] text-white/40">Haiku cuesta fracciones de centavo por pregunta y basta para explicar ajustes. Opus razona mejor pero cuesta más (unos centavos por pregunta).</div>
+        </label>
+        <div className="text-xs leading-relaxed text-white/45">Cómo conseguir la clave: entra a <button className="inline-flex items-center gap-1 text-violet-300" onClick={() => api('app.openExternal', { url: 'https://console.anthropic.com/' })}>console.anthropic.com <ExternalLink size={11} /></button> → crea una cuenta → añade saldo en <i>Billing</i> → <i>API Keys</i> → <i>Create Key</i>. La clave se guarda cifrada en esta computadora y solo se usa para el chat.</div>
+      </div>
+    </Card>
+  );
+}
+
 function Sports() {
   const { settings, setSettings, toast } = useStore();
   const [s, setS] = useState<Settings | null>(settings);
@@ -129,8 +163,8 @@ function Sports() {
         ))}
       </div>
       <div className="mt-4 grid gap-4 md:grid-cols-3">
-        <NumField label="Ventana de partidos (horas hacia adelante)" value={s.hoursAhead} onChange={v => save({ hoursAhead: v })} suffix="h" />
-        <NumField label="Actualizar The Odds API cada" value={s.oddsApiRefreshMin} onChange={v => save({ oddsApiRefreshMin: v })} suffix="min" hint="Más bajo = más preciso pero gasta más créditos." />
+        <NumField label="Ventana de partidos (horas hacia adelante)" value={s.hoursAhead} onChange={v => save({ hoursAhead: v })} suffix="h" hint="Cuántas horas hacia adelante se analizan partidos. Más horas = más mercados donde buscar oportunidades (48 h es un buen valor)." />
+        <NumField label="Actualizar The Odds API cada" value={s.oddsApiRefreshMin} onChange={v => save({ oddsApiRefreshMin: v })} suffix="min" hint="Cada cuánto se piden cuotas nuevas a The Odds API. Más bajo = más preciso pero gasta más créditos del plan (gratis: ~500 al mes)." />
       </div>
     </Card>
   );

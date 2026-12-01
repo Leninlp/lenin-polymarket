@@ -83,3 +83,43 @@ test('emparejar nombres y títulos', () => {
   assert.ok(nameSimilarity('Coventry City FC', 'Coventry City') >= 0.99);
   assert.ok(nameSimilarity('Real Sociedad de Fútbol', 'Real Sociedad') >= 0.99);
 });
+
+import { Bot } from '../electron/core/engine/bot.js';
+import { PRESETS, BOT_HELP } from '../electron/core/help.js';
+import { DEFAULT_SETTINGS } from '../electron/core/store.js';
+
+function fakeBot(over = {}) {
+  const core = { settings: { bot: { ...DEFAULT_SETTINGS.bot, ...over } }, marketOf: () => ({ market: { minSize: 5 } }) };
+  return new Bot(core);
+}
+const opp = { ask: 0.5, fee: 0.0125, kelly: 0.05, depthUsd: 1000 };
+
+test('presupuesto pequeño: Kelly da menos del mínimo y se compra el mínimo de Polymarket', () => {
+  const b = fakeBot({ mode: 'real', budgetReal: 20, maxPerTrade: 5, maxPerEvent: 5 });
+  const usd = b.sizeOrder(opp, 20, 0);
+  assert.ok(usd > 2.5 && usd <= 5, `monto ${usd}`);
+  assert.ok(usd / (opp.ask + opp.fee) >= 5, 'alcanza 5 acciones');
+});
+
+test('sin la opción de mínimo, presupuesto pequeño no compra', () => {
+  const b = fakeBot({ mode: 'real', budgetReal: 20, maxPerTrade: 5, maxPerEvent: 5, minOrderFallback: false });
+  assert.equal(b.sizeOrder(opp, 20, 0), 0);
+});
+
+test('el mínimo nunca pasa los topes', () => {
+  const b = fakeBot({ mode: 'real', budgetReal: 20, maxPerTrade: 2, maxPerEvent: 5 });
+  assert.equal(b.sizeOrder(opp, 20, 0), 0); // 5 acciones a ~51¢ > $2
+});
+
+test('presupuestos separados por modo', () => {
+  assert.equal(fakeBot({ mode: 'sim', budgetSim: 100, budgetReal: 20 }).budgetFor(), 100);
+  assert.equal(fakeBot({ mode: 'real', budgetSim: 100, budgetReal: 20 }).budgetFor(), 20);
+});
+
+test('los perfiles solo usan ajustes conocidos y respetan el presupuesto', () => {
+  for (const p of Object.values(PRESETS)) {
+    const v = p.build(20);
+    for (const k of Object.keys(v)) assert.ok(k in BOT_HELP, `clave ${k} sin explicación`);
+    assert.ok(v.maxPerTrade <= 20 && v.dailyLossLimit < 20);
+  }
+});

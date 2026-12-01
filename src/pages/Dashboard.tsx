@@ -14,6 +14,7 @@ export default function Dashboard({ nav }: { nav: Nav }) {
   const real = portfolio?.real;
   const sim = portfolio?.sim;
   const mode = settings?.bot.mode ?? 'sim';
+  const budget = mode === 'real' ? settings?.bot.budgetReal : settings?.bot.budgetSim;
   const best = useMemo(() => opps.filter(o => o.action === 'comprar' || (o.action === 'vigilar' && o.confidence !== 'baja')).slice(0, 4), [opps]);
   const buys = opps.filter(o => o.action === 'comprar').slice(0, 4);
   const positions = mode === 'sim' ? sim?.positions ?? [] : real?.botPositions ?? [];
@@ -44,7 +45,7 @@ export default function Dashboard({ nav }: { nav: Nav }) {
               : <button className="text-amber-300 hover:underline" onClick={() => nav.go('settings')}>Conectar cuenta →</button>}
           </div>
           <div className="flex justify-between"><span className="text-white/60">Saldo Polymarket:</span><b className="tnum">{real?.balance != null ? usd(real.balance) + ' pUSD' : active ? (active.hasKey ? '…' : 'solo lectura') : '—'}</b></div>
-          <div className="flex justify-between"><span className="text-white/60">Presupuesto bot:</span><b className="tnum">{usd(settings?.bot.budget)}</b></div>
+          <div className="flex justify-between"><span className="text-white/60">Presupuesto bot ({mode === 'real' ? 'real' : 'simulación'}):</span><b className="tnum">{usd(budget)}</b></div>
           {mode === 'sim' && <div className="flex justify-between"><span className="text-white/60">Capital simulado:</span><b className={`tnum ${tone(sim?.pnl)}`}>{usd(sim?.equity)} ({signedUsd(sim?.pnl)})</b></div>}
         </Card>
       </div>
@@ -98,7 +99,7 @@ export default function Dashboard({ nav }: { nav: Nav }) {
                 <Gauge value={perf} />
               </div>
               <div className="mt-4 space-y-2 border-t border-white/10 pt-4 text-[15px]">
-                <Row k="Presupuesto máximo" v={usd(settings?.bot.budget)} />
+                <Row k="Presupuesto máximo" v={usd(budget)} />
                 <Row k="Riesgo (Kelly)" v={`${Math.round((settings?.bot.kellyFraction ?? 0) * 100)}% · ${(settings?.bot.kellyFraction ?? 0) <= 0.25 ? 'Moderado' : 'Agresivo'}`} />
                 <Row k="Límite por operación" v={usd(settings?.bot.maxPerTrade)} />
                 <Row k="P&L realizado" v={<span className={tone(bot?.realized)}>{signedUsd(bot?.realized)}</span>} />

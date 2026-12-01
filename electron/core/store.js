@@ -41,11 +41,16 @@ export const DEFAULT_SETTINGS = {
   sports: { nba: true, nfl: true, epl: true, lal: true, ucl: true, sea: true, bun: true, fl1: true, mls: true, atp: true },
   marketTypes: { moneyline: true, spreads: true, totals: true },
   hoursAhead: 36,
+  // Asistente con IA (Claude). Se activa cuando el usuario pega su clave de Anthropic.
+  assistant: { enabled: false, model: 'claude-haiku-5-5' },
   oddsApiRefreshMin: 60,
   bot: {
     enabled: false,
     mode: 'sim', // 'sim' | 'real'
-    budget: 500,
+    budgetSim: 100, // presupuesto del modo simulación
+    budgetReal: 20, // presupuesto del modo real
+    minOrderFallback: true, // comprar el mínimo de Polymarket si Kelly da menos
+    preset: 'personalizado',
     maxPerTrade: 50,
     minEdge: 0.03, // ventaja neta mínima (3 puntos) tras comisión y spread
     minConfidence: 'media', // 'baja' | 'media' | 'alta'
