@@ -1,0 +1,83 @@
+{
+  "name": "lenin-polymarket",
+  "productName": "LENIN Polymarket",
+  "version": "0.1.0",
+  "description": "Analizador y bot de trading para mercados deportivos de Polymarket",
+  "author": "Lenin",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.js",
+  "scripts": {
+    "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env LENIN_DEV=1 electron .\"",
+    "start": "vite build && electron .",
+    "app": "electron .",
+    "motor": "node server/local.mjs",
+    "test": "node --test tests/",
+    "smoke": "node scripts/smoke-live.mjs",
+    "build:ui": "vite build",
+    "build": "vite build && electron-builder --win nsis portable"
+  },
+  "dependencies": {
+    "@polymarket/client": "^0.20.1",
+    "viem": "^2.58.8",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "concurrently": "^10.0.7",
+    "cross-env": "^10.1.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "lucide-react": "^1.84.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "wait-on": "^9.5.1"
+  },
+  "allowScripts": {
+    "electron@45.5.0": true,
+    "electron-winstaller": false
+  },
+  "build": {
+    "appId": "com.lenin.polymarket",
+    "productName": "LENIN Polymarket",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**",
+      "dist/**",
+      "assets/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LENIN Polymarket",
+      "artifactName": "LENIN-Polymarket-Instalador-${version}.${ext}",
+      "installerLanguages": [
+        "es_ES"
+      ],
+      "language": "3082"
+    },
+    "portable": {
+      "artifactName": "LENIN-Polymarket-Portable-${version}.${ext}"
+    }
+  }
+}
